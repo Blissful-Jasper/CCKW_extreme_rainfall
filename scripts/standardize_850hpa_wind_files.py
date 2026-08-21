@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Write clearly named single-level 850 hPa wind files.
+"""Write clearly named single-level 850 hPa files.
 
 The shared pressure-interpolation script writes files named like
 ``ua_pressure_levels_cntl.nc`` because it can handle many pressure levels. This
-project only uses one level, 850 hPa, for the seasonal wind overlays. This
 helper turns those intermediate files into explicit single-level files such as
-``ua_850hpa_cntl_lat30.nc``.
+``ua_850hpa_cntl_lat30.nc`` or ``hus_850hpa_cntl_lat30.nc``.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ DEFAULT_OUTPUT_DIR = PROJECT_DIR / "data/wind_850hpa_lat30"
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Convert pressure-level wind outputs to explicit single-level 850 hPa files."
+        description="Convert pressure-level outputs to explicit single-level 850 hPa files."
     )
     parser.add_argument("--input-dir", type=Path, default=DEFAULT_INPUT_DIR)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
@@ -51,6 +50,16 @@ def _get_data_var(ds: xr.Dataset, var_name: str) -> xr.DataArray:
     raise KeyError(f"{var_name!r} not found; available variables: {list(ds.data_vars)}")
 
 
+def _description(var_name: str, plev: float) -> str:
+    labels = {
+        "ua": "zonal wind",
+        "va": "meridional wind",
+        "hus": "specific humidity",
+    }
+    label = labels.get(var_name, var_name)
+    return f"{label} interpolated to {plev:g} hPa"
+
+
 def standardize_file(source: Path, target: Path, var_name: str, plev: float) -> None:
     if not source.exists():
         raise FileNotFoundError(source)
@@ -63,7 +72,7 @@ def standardize_file(source: Path, target: Path, var_name: str, plev: float) -> 
         da = da.rename(var_name)
         da.attrs = dict(da.attrs)
         da.attrs["selected_pressure_level_hpa"] = float(plev)
-        da.attrs["description"] = f"{var_name} wind interpolated to {plev:g} hPa"
+        da.attrs["description"] = _description(var_name, plev)
         out = da.to_dataset(name=var_name)
         out.attrs["source_file"] = str(source)
         out.attrs["selected_pressure_level_hpa"] = float(plev)
