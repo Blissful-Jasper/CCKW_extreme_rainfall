@@ -652,6 +652,19 @@ def build_fields_dataset(fields: dict[str, xr.DataArray], scale: float, plev: fl
     return ds
 
 
+def _write_netcdf_atomic(ds: xr.Dataset, path: Path) -> None:
+    """Write via a temporary file so stale or interrupted outputs are replaced safely."""
+    path = path.expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        ds.to_netcdf(tmp_path, mode="w")
+        os.replace(tmp_path, path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
+
+
 def make_figure(
     fields: dict[str, xr.DataArray],
     args: argparse.Namespace,
@@ -764,10 +777,10 @@ def run_from_config(args: argparse.Namespace) -> tuple[Path, Path | None]:
             fields_path = args.fields_dir / args.fields_name
             args.fields_dir.mkdir(parents=True, exist_ok=True)
             fields_ds = build_fields_dataset(fields, scale, args.plev)
-            fields_ds.to_netcdf(fields_path)
+            _write_netcdf_atomic(fields_ds, fields_path)
             print(f"Saved computed fields: {fields_path}", flush=True)
             p99_fields_path = args.fields_dir / args.p99_fields_name
-            fields_ds[["rain_p99"]].to_netcdf(p99_fields_path)
+            _write_netcdf_atomic(fields_ds[["rain_p99"]], p99_fields_path)
             print(f"Saved 99th percentile fields: {p99_fields_path}", flush=True)
 
         figure_path = make_figure(fields, args, label)
